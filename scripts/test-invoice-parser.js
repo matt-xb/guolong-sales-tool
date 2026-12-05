@@ -23,4 +23,15 @@ assert.deepEqual(parse('123456789012\n' + sample()), { ...fields, bankLineNo: '1
 assert.equal(parse(sample().replace('室-7', '室-77')).bankNo, '');
 assert.equal(parse(sample().replace('室-7', '室-7').replace(' ' + fields.phone, ' 139 1234 5678')).bankNo, '');
 assert.equal(context.normalizeInvoiceInfoForView(sample()), context.invoiceFieldsToText(context.parseInvoiceInfo(sample())));
+
+const joinedAccount = '32060171420000000439';
+const bankWithStreet = '示例银行股份有限公司示例市城北路支行';
+for (const taxLabel of ['统一社会信用代码（税号）', '统一社会信用代码(税号)', '统一社会信用代码']) {
+  for (const bankValue of [`${joinedAccount}${bankWithStreet}`, `${bankWithStreet}${joinedAccount}`]) {
+    const input = `：${fields.name}\n${taxLabel}：${fields.taxNo}\n开户行及账号： ${bankValue}`;
+    const expected = { ...fields, bank: bankWithStreet, account: joinedAccount, address: '', phone: '' };
+    assert.deepEqual(parse(input), expected);
+    assert.deepEqual(parse(input.replace(/\n/g, '\\\n')), expected);
+  }
+}
 console.log('Synthetic invoice compound labels, address suffix, phone and bank line number regressions passed.');

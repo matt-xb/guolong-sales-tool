@@ -4072,7 +4072,7 @@ function normalizeInvoiceInfoForView(input) {
 
 function invoiceNormalizeStrict(value) {
   return String(value || '')
-    .replace(/\r/g, '\n')
+    .replace(/\\?[ \t]*\r?\n|\r/g, '\n')
     .replace(/[\u00a0\u3000]/g, ' ')
     .replace(/[：；;]/g, ':')
     .replace(/[－—–]/g, '-')
@@ -4397,8 +4397,7 @@ function invoiceFindBankLineNoStrict(text) {
 }
 
 function invoiceFindBankStrict(text) {
-  let source = invoiceCleanBankStrict(text);
-  source = invoiceRemoveLooseValue(source, invoiceFindAccountStrict(source));
+  const source = invoiceCleanBankStrict(invoiceRemoveLooseValue(text, invoiceFindAccountStrict(text)));
   const line = source.split('\n').map((item) => item.trim()).find((item) => invoiceBankKeywordPatternStrict().test(item));
   const bankSource = line || source.replace(/\s+/g, '');
   const match = bankSource.match(/[\u4e00-\u9fa5A-Za-z0-9]{0,35}(?:银行|中行|农行|工行|建行|交行|招行|邮储|招商银行|信用社|农商行)[\u4e00-\u9fa5A-Za-z0-9]*(?:分行|支行|营业部|营业厅|分理处)?/);
@@ -4608,7 +4607,7 @@ function invoiceLooksLikeInstitutionNameStrict(text) {
 
 function invoiceLooksLikeAddressLineStrict(text) {
   const value = String(text || '').trim();
-  if (!value || invoiceLooksLikeSchoolNameLineStrict(value)) return false;
+  if (!value || invoiceTaxNoLabelPatternStrict().test(value) || invoiceLooksLikeSchoolNameLineStrict(value)) return false;
   return /(省|市|区|县|镇|街|路|巷|号|村|楼|室|层|门面房|工业区|道|门牌|院)/.test(value);
 }
 
@@ -4631,7 +4630,7 @@ function invoiceAddressKeywordPatternStrict() {
 }
 
 function invoiceTaxNoLabelPatternStrict() {
-  return /^(?:纳税人识别号|统一社会信用代码|统一代码|社会信用代码|信用代码|税号)\s*:?\s*(.+)$/;
+  return /^(?:纳税人识别号|统一社会信用代码|统一代码|社会信用代码|信用代码|税号)(?:\s*[（(]\s*税号\s*[）)])?\s*:?\s*(.*)$/;
 }
 
 function invoiceNameLabelPatternStrict() {
