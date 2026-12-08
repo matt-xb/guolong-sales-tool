@@ -88,7 +88,10 @@ async function testFileCopy() {
     BrowserWindow: class {
       constructor(options) {
         windows.push(options);
-        this.webContents = { on() {}, setWindowOpenHandler() {}, mainFrame: {}, send: (_event, device) => this.device = device };
+        this.webContents = { on() {}, setWindowOpenHandler() {}, mainFrame: {}, send: (event, device) => {
+          if (event === 'video-library:refresh') this.refreshes = (this.refreshes || 0) + 1;
+          else this.device = device;
+        } };
         opened.push(this);
       }
       isDestroyed() { return false; }
@@ -96,6 +99,8 @@ async function testFileCopy() {
       on(event, callback) { if (event === 'closed') this.closed = callback; }
       close() { this.closed(); }
       focus() {}
+      isMinimized() { return false; }
+      async loadURL(url) { this.url = url; }
       async loadFile(file, options) {
         if (openError) throw openError;
         Object.assign(this, { file, ...options });
@@ -105,7 +110,7 @@ async function testFileCopy() {
   const context = vm.createContext({
     require: key => key === 'electron' ? electron : key === './package.json' ? { salesEdition: { videoUrl: base } }
       : key === './src/main/operation-log' ? { createOperationLog: () => ({ run: (channel, run) => { logged.push(channel); return run(); } }) }
-      : key === './src/main/video-library' ? { createVideoLibrary: () => ({}) }
+      : key === './src/main/video-library' ? { createVideoLibrary: () => ({ list: async () => ({ entries: [] }) }) }
       : key === 'child_process' ? { execFile() { assert.fail('after-sales must not execute scripts'); }, spawn() { assert.fail('after-sales must not spawn scripts'); } } : realRequire(key),
     __dirname: root, process: { env: environment }, console, Buffer, URL, database
   });
@@ -124,6 +129,22 @@ async function testFileCopy() {
   await open({});
   assert.equal(opened[0].device, '');
   assert.equal(windows.length, 1);
+  const manage = handlers.get('video-library:manage');
+  const sender = opened[0].webContents;
+  const videoEvent = { sender, senderFrame: sender.mainFrame };
+  assert.equal((await handlers.get('video-library:list')(videoEvent)).canManage, false);
+  await assert.rejects(manage(videoEvent), /发布机/);
+  vm.runInContext('videoWindowState.isVideoHost = true;', context);
+  assert.equal((await handlers.get('video-library:list')(videoEvent)).canManage, true);
+  await assert.rejects(manage({ ...videoEvent, senderFrame: {} }), /销售工具/);
+  await manage(videoEvent);
+  await manage(videoEvent);
+  assert.equal(windows.length, 2);
+  const admin = opened.pop();
+  assert.equal(admin.url, 'http://127.0.0.1:8002/');
+  assert.equal(windows[1].webPreferences.preload, undefined);
+  admin.close();
+  assert.equal(opened[0].refreshes, 1);
   for (const id of ['https://attacker.example.test', '7', {}, null, 0, -1, NaN, Infinity, 1.5]) await assert.rejects(open({}, id), /设备编号/);
   for (const id of [8, 999]) await assert.rejects(open({}, id), /设备不存在/);
   for (const id of [9, 10]) await assert.rejects(open({}, id), /设备名称/);
@@ -134,7 +155,7 @@ async function testFileCopy() {
   openError = new Error('browser unavailable');
   await assert.rejects(open({}), /售后视频库启动失败/);
   assert.equal(opened[0].file, undefined);
-  assert(logged.every(channel => channel === 'after-sales-video:open'));
+  assert(logged.every(channel => ['after-sales-video:open', 'video-library:manage'].includes(channel)));
   assert(!main.includes('getAfterSalesVideoScriptPath') && !main.includes('runAfterSalesVideoScript'));
 
   const apis = {};

@@ -6,6 +6,7 @@ const heating = $('#heating');
 const list = $('#list');
 const status = $('#status');
 const reload = $('#reload');
+const manage = $('#manage');
 const reset = $('#reset');
 const player = $('#player');
 const video = player.querySelector('video');
@@ -261,11 +262,15 @@ function render() {
   }
 }
 
+let refreshPending = false;
 async function load() {
+  if (reload.disabled) { refreshPending = true; return; }
   reload.disabled = true;
   status.textContent = '正在读取视频目录…';
   try {
-    ({ entries, offline, aliases } = await window.videos.list());
+    const catalog = await window.videos.list();
+    ({ entries, offline, aliases } = catalog);
+    manage.hidden = !catalog.canManage;
     const selected = heating.value;
     const methods = [...new Set(entries.map(file => file.heating).filter(Boolean))];
     heating.replaceChildren(new Option('全部加热方式', ''), ...methods.map(value => new Option(value, value)));
@@ -274,7 +279,10 @@ async function load() {
     render();
   } catch (error) {
     status.textContent = error.message.replace(/^.*?Error: /, '');
-  } finally { reload.disabled = false; }
+  } finally {
+    reload.disabled = false;
+    if (refreshPending) { refreshPending = false; load(); }
+  }
 }
 
 player.addEventListener('close', () => { playing = ''; video.removeAttribute('src'); video.load(); });
@@ -294,4 +302,11 @@ window.videos.onDevice(value => {
   if (!reload.disabled) render();
 });
 reload.addEventListener('click', load);
+manage.addEventListener('click', async () => {
+  manage.disabled = true;
+  try { await window.videos.manage(); }
+  catch (error) { status.textContent = error.message.replace(/^.*?Error: /, ''); }
+  finally { manage.disabled = false; }
+});
+window.videos.onRefresh(load);
 load();

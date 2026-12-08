@@ -52,6 +52,7 @@ function handleOperation(channel, handler) {
 
 let mainWindow;
 let videoWindow;
+let videoAdminWindow;
 const videoLibraries = new Map();
 let videoWindowState;
 const videoPage = path.join(__dirname, 'src', 'renderer', 'video-library.html');
@@ -423,6 +424,7 @@ async function openVideoLibrary(itemId) {
     videoWindow.webContents.on('will-navigate', event => event.preventDefault());
     videoWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     videoWindowState = {
+      isVideoHost,
       library: videoLibraries.get(url.origin),
       ready: videoWindow.loadFile(videoPage, { search: url.search })
     };
@@ -456,7 +458,41 @@ function requireVideoWindow(event) {
 
 ipcMain.handle('video-library:list', event => {
   requireVideoWindow(event);
-  return videoWindowState.library.list();
+  const { library, isVideoHost } = videoWindowState;
+  return library.list().then(result => ({ ...result, canManage: isVideoHost }));
+});
+
+handleOperation('video-library:manage', async event => {
+  requireVideoWindow(event);
+  if (!videoWindowState.isVideoHost) throw new Error('请在视频发布机上管理视频');
+  if (videoAdminWindow && !videoAdminWindow.isDestroyed()) {
+    if (videoAdminWindow.isMinimized()) videoAdminWindow.restore();
+    videoAdminWindow.focus();
+    return;
+  }
+  const libraryWindow = videoWindow;
+  const adminUrl = 'http://127.0.0.1:8002/';
+  const window = new BrowserWindow({
+    parent: libraryWindow, width: 1200, height: 800, title: '售后视频管理', icon: getWindowIconPath(),
+    webPreferences: { partition: 'after-sales-video-admin', sandbox: true, contextIsolation: true, nodeIntegration: false }
+  });
+  videoAdminWindow = window;
+  window.removeMenu();
+  const restrictNavigation = (navigationEvent, url) => {
+    if (!url.startsWith(adminUrl)) navigationEvent.preventDefault();
+  };
+  window.webContents.on('will-navigate', restrictNavigation);
+  window.webContents.on('will-redirect', restrictNavigation);
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.on('closed', () => {
+    videoAdminWindow = null;
+    if (!libraryWindow.isDestroyed()) libraryWindow.webContents.send('video-library:refresh');
+  });
+  try { await window.loadURL(adminUrl); }
+  catch {
+    if (!window.isDestroyed()) window.close();
+    throw new Error('无法打开售后视频管理，请确认本机管理服务已启动。');
+  }
 });
 
 handleOperation('video-library:copy', (event, id) => {
