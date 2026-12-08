@@ -56,7 +56,9 @@ function createVideoLibrary({ base, cache, localRoot, aliases = {}, copy }) {
         catalog.set(storage, { ...file, storage });
         entries.push({ id: storage, title: String(file.title || path.basename(storage)), device: String(file.device || ''),
           category: String(file.category || ''), group: String(file.assignmentPath || relative).split('/')[1] || '',
-          type: String(file.dataType || ''), size: file.size, url: endpoint(base, 'video-file', relative) });
+          type: String(file.dataType || ''), heating: String(file.heating || '').replace(/^电热$/, '电加热'),
+          tags: Array.isArray(file.tags) ? file.tags.map(String) : [],
+          size: file.size, modified: file.modified, url: endpoint(base, 'video-file', relative) });
       } catch { continue; }
     }
     return { entries, offline, aliases };
@@ -107,7 +109,7 @@ function createVideoLibrary({ base, cache, localRoot, aliases = {}, copy }) {
     }
   }
 
-  async function copyVideo(storage, notify) {
+  async function prepareVideo(storage, notify) {
     const file = catalog.get(storage);
     if (!file) throw new Error('视频已不在目录中，请刷新列表');
     let target = await existing(file, storage);
@@ -117,6 +119,7 @@ function createVideoLibrary({ base, cache, localRoot, aliases = {}, copy }) {
       target = path.join(folder, path.basename(storage));
       const stat = await fs.stat(target).catch(() => null);
       if (!stat?.isFile() || stat.size !== file.size) {
+        if (!notify) return null;
         if (downloads.has(key)) throw new Error('这个视频正在下载');
         notify(0, file.size);
         const job = download(file, folder, target, notify).catch(error => {
@@ -128,10 +131,10 @@ function createVideoLibrary({ base, cache, localRoot, aliases = {}, copy }) {
         try { await job; } finally { downloads.delete(key); }
       }
     }
-    await copy(target);
+    return target;
   }
 
-  return { list, copyVideo };
+  return { list, prepareVideo, copyVideo: async (storage, notify) => copy(await prepareVideo(storage, notify)) };
 }
 
 module.exports = { createVideoLibrary };

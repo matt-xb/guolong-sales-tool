@@ -3,27 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src http: https:; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src http: https:; object-src 'none'; base-uri 'none'">
   <title>售后视频库</title>
   <link rel="stylesheet" href="./video-library.css">
   <script src="./video-library.js" defer></script>
 </head>
 <body>
   <header>
-    <h1>售后视频库</h1>
+    <h1><span class="brand" aria-hidden="true">GL</span> 国龙设备售后视频库</h1>
     <div class="filters">
       <input id="search" type="search" placeholder="搜索视频或设备" aria-label="搜索视频或设备">
-      <select id="category" aria-label="设备分类"><option value="">全部分类</option></select>
       <button id="reload">刷新</button>
-      <button id="reset" hidden>查看全部</button>
     </div>
-    <p id="status" role="status"></p>
   </header>
-  <main id="list"></main>
+  <div class="layout">
+    <aside aria-label="设备分类"><h2>设备分类</h2><nav id="categories"></nav></aside>
+    <main>
+      <div class="toolbar">
+        <nav id="types" aria-label="视频用途"></nav>
+        <select id="heating" aria-label="加热方式"><option value="">全部加热方式</option></select>
+      </div>
+      <div class="heading"><h2 id="heading">全部视频</h2><p id="status" role="status"></p><button id="reset" hidden>清除筛选</button></div>
+      <section id="list" aria-label="视频列表"></section>
+    </main>
+  </div>
   <dialog id="player">
     <form method="dialog"><h2 id="video-title"></h2><button aria-label="关闭播放器">关闭</button></form>
     <video controls playsinline></video>
     <p id="play-error" role="status"></p>
+    <div id="player-actions" class="actions"></div>
+    <progress id="player-progress" hidden aria-label="视频下载进度"></progress>
+    <p id="player-status" role="status"></p>
   </dialog>
 </body>
 </html>

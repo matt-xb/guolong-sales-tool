@@ -32,9 +32,11 @@ async function testFileCopy() {
     assert.equal((await publisher.list()).entries.length, 1);
     await publisher.copyVideo(file.relativePath, () => assert.fail('local original downloaded'));
     assert.equal(copied.at(-1), original);
+    assert.equal(await publisher.prepareVideo(file.relativePath), original);
     assert.equal(downloads, 0);
     const client = createVideoLibrary({ base, cache, copy });
     await client.list();
+    assert.equal(await client.prepareVideo(file.relativePath), null);
     await assert.rejects(client.copyVideo('../bad.mp4', () => {}), /不在目录/);
     truncate = true;
     await assert.rejects(client.copyVideo(file.relativePath, () => {}), /没有下载完整/);
@@ -44,6 +46,7 @@ async function testFileCopy() {
     assert.equal(progress[0][0], 0);
     assert.equal(progress.at(-1)[1], content.length);
     assert.notEqual(copied.at(-1), original);
+    assert.equal(await client.prepareVideo(file.relativePath), copied.at(-1));
     await new Promise(resolve => server.close(resolve));
     assert.equal((await client.list()).offline, true);
     await client.copyVideo(file.relativePath, () => assert.fail('cached file downloaded'));

@@ -411,9 +411,15 @@ async function openVideoLibrary(itemId) {
     videoWindow = new BrowserWindow({
       width: 1100, height: 760, minWidth: 650, minHeight: 480,
       title: '售后视频库', icon: getWindowIconPath(),
-      webPreferences: { preload: path.join(__dirname, 'src', 'renderer', 'video-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false }
+      webPreferences: { partition: 'after-sales-video', preload: path.join(__dirname, 'src', 'renderer', 'video-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false }
     });
     videoWindow.removeMenu();
+    videoWindow.webContents.session?.webRequest.onHeadersReceived({ urls: [url.origin + '/api/video-file?*'] }, (details, callback) => {
+      const headers = Object.fromEntries(Object.entries(details.responseHeaders || {})
+        .filter(([name]) => name.toLowerCase() !== 'access-control-allow-origin'));
+      headers['Access-Control-Allow-Origin'] = ['null'];
+      callback({ responseHeaders: headers });
+    });
     videoWindow.webContents.on('will-navigate', event => event.preventDefault());
     videoWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     videoWindowState = {
@@ -458,6 +464,16 @@ handleOperation('video-library:copy', (event, id) => {
   return videoWindowState.library.copyVideo(id, (received, total) => {
     if (!event.sender.isDestroyed()) event.sender.send('video-library:progress', { id, received, total });
   });
+});
+
+handleOperation('video-library:reveal', async (event, id, allowDownload) => {
+  requireVideoWindow(event);
+  const target = await videoWindowState.library.prepareVideo(id, allowDownload === true ? (received, total) => {
+    if (!event.sender.isDestroyed()) event.sender.send('video-library:progress', { id, received, total });
+  } : undefined);
+  if (!target) return false;
+  shell.showItemInFolder(target);
+  return true;
 });
 
 
