@@ -10,6 +10,7 @@ const { productImagePaths, productImageFolder } = require('./src/shared/product-
 const { refreshData } = require('./src/main/data-refresh');
 const { startManifestPublisher } = require('./src/main/sync-manifest');
 const { prepareProgramUpdate } = require('./src/main/program-update');
+const { openHttpUpdate } = require('./src/main/http-update');
 const { createOperationLog } = require('./src/main/operation-log');
 const { randomUUID } = require('node:crypto');
 const {
@@ -520,7 +521,7 @@ handleOperation('update:start', async () => {
   if (!update.available) {
     throw new Error(update.message || '当前已经是最新版本。');
   }
-  await startDataRefresh('program', update.sourcePath);
+  await startDataRefresh('program', update.sourcePath, update.latestVersion);
   return true;
 });
 
@@ -955,6 +956,13 @@ async function checkLanUpdate() {
   if (!currentVersion) {
     return { available: false, currentVersion: '', latestVersion: '', sourcePath, message: '本地版本文件缺失，无法检查当前版本。' };
   }
+  if (edition.httpUpdateUrl && edition.httpUpdatePublicKey) {
+    const remote = openHttpUpdate(edition.httpUpdateUrl, edition.httpUpdatePublicKey);
+    const { version: latestVersion } = await remote.readRelease();
+    const available = compareVersions(latestVersion, currentVersion) > 0;
+    return { available, currentVersion, latestVersion, sourcePath: edition.httpUpdateUrl,
+      message: available ? `发现新版本 ${latestVersion}` : '当前已经是最新版本。' };
+  }
   if (!sourcePath) {
     return { available: false, currentVersion, latestVersion: '', sourcePath: '', message: '未找到 update-source.txt，请先配置更新源路径。' };
   }
@@ -1076,7 +1084,7 @@ function compareVersions(left, right) {
   return 0;
 }
 
-async function startDataRefresh(mode = 'data', updateSource) {
+async function startDataRefresh(mode = 'data', updateSource, expectedVersion) {
   if (refreshWindow) { operationLog.write('data-refresh', { result: 'skipped', reason: 'already_running' }); refreshWindow.focus(); return; }
   const program = mode === 'program';
   const sources = updateSource ? [updateSource] : getLanUpdateSources();
@@ -1118,10 +1126,12 @@ async function startDataRefresh(mode = 'data', updateSource) {
   (async () => {
     try {
       report({ step: 0, detail: '正在建立局域网连接…' });
-      source = await resolveLanUpdateSource(sources, report);
-      report({ step: 0, detail: `资料源：${source}` });
+      const useHttp = program && updateSource && updateSource === edition.httpUpdateUrl;
+      if (useHttp) source = openHttpUpdate(updateSource, edition.httpUpdatePublicKey);
+      else source = await resolveLanUpdateSource(sources, report);
+      report({ step: 0, detail: `资料源：${useHttp ? updateSource : source}` });
       if (program) {
-        const result = await prepareProgramUpdate(source, target, process.execPath, process.pid, report);
+        const result = await prepareProgramUpdate(source, target, process.execPath, process.pid, report, expectedVersion);
         report({ step: 5, detail: '下载与校验完成，正在安装并重新打开软件…', ...result });
         const host = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32/wscript.exe');
         await new Promise((resolve, reject) => {
