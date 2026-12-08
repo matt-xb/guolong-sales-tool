@@ -1,0 +1,22 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f1f4f7; color: #1a2938; font: 15px/1.5 "Microsoft YaHei UI", system-ui, sans-serif; }
+header { position: sticky; z-index: 1; top: 0; padding: 24px clamp(20px, 5vw, 70px) 12px; background: #fff; border-bottom: 1px solid #dbe3eb; }
+h1 { margin: 0 0 16px; font-size: 25px; }
+.filters, form, .actions { display: flex; align-items: center; gap: 10px; }
+input, button, select { font: inherit; border: 1px solid #9aabba; border-radius: 7px; padding: 7px 12px; background: #fff; color: inherit; }
+input { width: min(350px, 45vw); }
+button { cursor: pointer; }
+button:disabled { cursor: wait; opacity: .72; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #1264a5; outline-offset: 2px; }
+main { display: grid; gap: 9px; padding: 18px clamp(20px, 5vw, 70px); }
+article { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 18px; align-items: center; padding: 12px 16px; border: 1px solid #dae3eb; border-radius: 9px; background: #fff; }
+h2, p { margin: 0; }
+article h2 { font-size: 16px; overflow-wrap: anywhere; }
+article p, #status { color: #4d6172; font-size: 13px; }
+#status { min-height: 19px; margin-top: 9px; }
+.copy { background: #155d91; color: #fff; border-color: #155d91; }
+progress { width: 100%; accent-color: #155d91; }
+dialog { width: min(840px, 94vw); border: 0; border-radius: 12px; padding: 16px; }
+dialog::backdrop { background: #132231b8; }
+form { justify-content: space-between; margin-bottom: 12px; }
+video { display: block; width: 100%; max-height: 68vh; background: #131c24; }

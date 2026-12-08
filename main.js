@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('node:os');
 const { clipboard } = require('electron');
 const { execFile, spawn } = require('child_process');
 const { initDatabase } = require('./src/main/database');
@@ -20,6 +21,7 @@ const {
 } = require('./src/main/material-files');
 const { resolveUniqueCustomerCode } = require('./src/shared/customer-code');
 const { buildAfterSalesVideoUrl } = require('./src/main/after-sales-video');
+const { createVideoLibrary } = require('./src/main/video-library');
 
 const edition = require('./package.json').salesEdition || {};
 
@@ -49,6 +51,10 @@ function handleOperation(channel, handler) {
 }
 
 let mainWindow;
+let videoWindow;
+const videoLibraries = new Map();
+let videoWindowState;
+const videoPage = path.join(__dirname, 'src', 'renderer', 'video-library.html');
 let refreshWindow;
 let refreshBusy = false;
 let lanConnection = Promise.resolve();
@@ -112,6 +118,36 @@ function focusMainWindow() {
   mainWindow.focus();
 }
 
+function installApplicationMenu() {
+  const action = name => {
+    focusMainWindow();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('menu:action', name);
+  };
+  const openVideos = () => openVideoLibrary().catch(error => dialog.showErrorBox('售后视频库', error.message));
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: '文件', submenu: [
+      { label: '最近文件', click: () => action('recent') },
+      { label: '打开导出目录', click: async () => {
+        const error = await shell.openPath(ensureAppDirs().outputDir);
+        if (error) dialog.showErrorBox('打开导出目录', error);
+      } }
+    ] },
+    { label: '编辑', submenu: [
+      { label: '撤销', role: 'undo' }, { label: '重做', role: 'redo' }, { type: 'separator' },
+      { label: '剪切', role: 'cut' }, { label: '复制', role: 'copy' },
+      { label: '粘贴', role: 'paste' }, { label: '全选', role: 'selectAll' }
+    ] },
+    { label: '工具', submenu: [
+      { label: '售后视频库', click: openVideos, enabled: !!(process.env.SALES_VIDEO_URL || edition.videoUrl) },
+      { label: '检查更新', click: () => action('update') }
+    ] },
+    { label: '帮助', submenu: [
+      { label: '当前版本', click: () => dialog.showMessageBox({ title: '当前版本', message: getDisplayVersion(getDataDir()) }) },
+      { label: '更新记录', click: () => action('releases') }
+    ] }
+  ]));
+}
+
 if (gotSingleInstanceLock) {
   app.on('second-instance', focusMainWindow);
 
@@ -139,6 +175,7 @@ if (gotSingleInstanceLock) {
         throw error;
       });
     createWindow();
+    installApplicationMenu();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -294,7 +331,7 @@ ipcMain.handle('meta:get', () => {
   };
 });
 
-ipcMain.handle('release-notes:get-pending', () => getPendingReleaseNotes());
+ipcMain.handle('release-notes:get-pending', (_event, showHistory) => getPendingReleaseNotes(showHistory === true));
 
 ipcMain.handle('release-notes:ack', (_event, version) => {
   const targetVersion = String(version || getDisplayVersion(ensureAppDirs().baseDir) || app.getVersion());
@@ -351,7 +388,7 @@ handleOperation('recent:copy', async (_event, filePath) => {
   return { ok: true };
 });
 
-handleOperation('after-sales-video:open', async (_event, itemId) => {
+async function openVideoLibrary(itemId) {
   let deviceName;
   if (itemId !== undefined) {
     if (!Number.isSafeInteger(itemId) || itemId <= 0) throw new Error('设备编号无效，无法定位售后视频。');
@@ -360,10 +397,67 @@ handleOperation('after-sales-video:open', async (_event, itemId) => {
     if (typeof item.name !== 'string' || !item.name.trim()) throw new Error('设备名称为空，无法定位售后视频。');
     deviceName = item.name;
   }
-  const url = buildAfterSalesVideoUrl(process.env.SALES_VIDEO_URL || edition.videoUrl || '', deviceName);
-  try { await shell.openExternal(url); }
-  catch { throw new Error('售后视频库启动失败，请检查网络或视频库服务'); }
+  const url = new URL(buildAfterSalesVideoUrl(process.env.SALES_VIDEO_URL || edition.videoUrl || '', deviceName));
+  const isVideoHost = edition.videoLocalHost?.toLowerCase() === os.hostname().toLowerCase();
+  if (isVideoHost && !process.env.SALES_VIDEO_URL && url.protocol === 'http:') url.hostname = '127.0.0.1';
+  if (!videoWindow || videoWindow.isDestroyed()) {
+    if (!videoLibraries.has(url.origin)) videoLibraries.set(url.origin, createVideoLibrary({
+      base: url.href,
+      cache: path.join(ensureAppDirs().localDataDir, 'video-cache'),
+      localRoot: process.env.SALES_VIDEO_LOCAL_DIR || (isVideoHost ? edition.videoLocalDir : undefined),
+      aliases: edition.videoDeviceAliases ? JSON.parse(edition.videoDeviceAliases) : {},
+      copy: copyFilePathToClipboard
+    }));
+    videoWindow = new BrowserWindow({
+      width: 1100, height: 760, minWidth: 650, minHeight: 480,
+      title: '售后视频库', icon: getWindowIconPath(),
+      webPreferences: { preload: path.join(__dirname, 'src', 'renderer', 'video-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false }
+    });
+    videoWindow.removeMenu();
+    videoWindow.webContents.on('will-navigate', event => event.preventDefault());
+    videoWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    videoWindowState = {
+      library: videoLibraries.get(url.origin),
+      ready: videoWindow.loadFile(videoPage, { search: url.search })
+    };
+    videoWindow.on('closed', () => { videoWindow = null; videoWindowState = null; });
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const window = videoWindow;
+      const closeVideo = () => { if (!window.isDestroyed()) window.close(); };
+      mainWindow.once('closed', closeVideo);
+      videoWindow.on('closed', () => mainWindow?.removeListener('closed', closeVideo));
+    }
+  }
+  const window = videoWindow;
+  try {
+    await videoWindowState.ready;
+    window.webContents.send('video-library:device', deviceName || '');
+    window.focus();
+  } catch {
+    if (!window.isDestroyed()) window.close();
+    throw new Error('售后视频库启动失败，请重新打开。');
+  }
   return true;
+}
+
+handleOperation('after-sales-video:open', (_event, itemId) => openVideoLibrary(itemId));
+
+function requireVideoWindow(event) {
+  if (!videoWindow || event.sender !== videoWindow.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error('请从销售工具打开售后视频库');
+  }
+}
+
+ipcMain.handle('video-library:list', event => {
+  requireVideoWindow(event);
+  return videoWindowState.library.list();
+});
+
+handleOperation('video-library:copy', (event, id) => {
+  requireVideoWindow(event);
+  return videoWindowState.library.copyVideo(id, (received, total) => {
+    if (!event.sender.isDestroyed()) event.sender.send('video-library:progress', { id, received, total });
+  });
 });
 
 
@@ -901,21 +995,21 @@ function readReleaseNotes(baseDir) {
   }
 }
 
-function getPendingReleaseNotes() {
+function getPendingReleaseNotes(showHistory = false) {
   const dirs = ensureAppDirs();
   const currentVersion = getDisplayVersion(dirs.baseDir);
   const state = readReleaseNotesState();
   const lastSeenVersion = String(state.lastSeenVersion || '');
   const notes = readReleaseNotes(dirs.baseDir)
     .filter((item) => compareVersions(item.version, currentVersion) <= 0)
-    .filter((item) => !lastSeenVersion || compareVersions(item.version, lastSeenVersion) > 0)
+    .filter((item) => showHistory || !lastSeenVersion || compareVersions(item.version, lastSeenVersion) > 0)
     .sort((a, b) => compareVersions(b.version, a.version));
 
   return {
     currentVersion,
     lastSeenVersion,
     shouldShow: notes.length > 0,
-    notes: lastSeenVersion ? notes : notes.slice(0, 5)
+    notes: showHistory || lastSeenVersion ? notes : notes.slice(0, 5)
   };
 }
 

@@ -1,8 +1,10 @@
 # 国龙销售工具 · 公开源码版
 
-基于 Electron、SQLite/SQL.js 和 ExcelJS 的本地销售工具，公司版和公开版共用这一份程序源码，当前功能版本为 2.24.7。
+基于 Electron、SQLite/SQL.js 和 ExcelJS 的本地销售工具，公司版和公开版共用这一份程序源码，当前功能版本为 2.24.8。
 
 最近文件按合同和报价单分类，可打开文件、定位所在文件夹或复制文件本体到 Windows 剪贴板，再粘贴到聊天工具或文件夹。文件已移动或删除时会提示具体原因。
+
+顶部菜单提供最近文件、导出目录、售后视频库、检查更新和版本记录。配置视频服务后，售后视频库在销售工具的独立窗口中打开，可播放、筛选和复制视频文件。复制时优先使用发布机原片或本机缓存，缺少文件时显示下载进度，下载完成后可直接粘贴。
 
 支持产品与配件录入、搜索、资料管理、库存导入，以及用 Excel 模板生成合同和报价单。
 
@@ -51,7 +53,7 @@ npm test
 npm run package -- --company-content <private-distribution> --data-root <private-catalog> --output <new-output>
 ```
 
-私有分发目录提供 `edition.json`（仅 updateSource、shareUser、videoUrl，以及旧构建兼容字段 videoScript）、四份 `templates/*.xlsx`，以及可选的 `branding`、`tools`、`release-notes.json`。私有资料目录提供 `data/seed-sales.sqlite`、`images`、`materials`；不传 `--data-root` 时使用私有分发目录。密码不接受 JSON 配置，只读取 `SALES_SHARE_PASSWORD`，公司版兼容 `GUOLONG_SHARE_PASS`。
+私有分发目录提供 `edition.json`、四份 `templates/*.xlsx`，以及可选的 `branding`、`tools`、`release-notes.json`。视频设置包括服务地址 `videoUrl`、发布机名 `videoLocalHost`、发布机原片目录 `videoLocalDir`，以及用 JSON 字符串保存的设备别名映射 `videoDeviceAliases`。本机可用 `SALES_VIDEO_URL` 和 `SALES_VIDEO_LOCAL_DIR` 指定服务与原片目录。私有资料目录提供 `data/seed-sales.sqlite`、`images`、`materials`。不传 `--data-root` 时使用私有分发目录。密码不接受 JSON 配置，只读取 `SALES_SHARE_PASSWORD`，公司版兼容 `GUOLONG_SHARE_PASS`。
 
 公司包使用原应用名和标识，公开包保留独立身份。两种包的业务源码完全相同；公司包在打包时载入私有模板和品牌资源。运行代码位于 `resources/app`，不再依赖旧私有源码打 ASAR 的流程。公司包不得上传到公开 Release。
 

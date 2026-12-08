@@ -732,13 +732,16 @@ function hasChineseText(value) {
   return /[\u4e00-\u9fff]/.test(String(value || ''));
 }
 
-async function showPendingReleaseNotes() {
+async function showPendingReleaseNotes(showHistory = false) {
   if (!window.salesApi.getPendingReleaseNotes || !el.releaseNotesDialog) return;
   try {
-    const result = await window.salesApi.getPendingReleaseNotes();
-    if (!result?.shouldShow || !Array.isArray(result.notes) || !result.notes.length) return;
+    const result = await window.salesApi.getPendingReleaseNotes(showHistory);
+    if (!result?.shouldShow || !Array.isArray(result.notes) || !result.notes.length) {
+      if (showHistory) showToast('暂无更新记录。', 'info');
+      return;
+    }
     el.releaseNotesDialog.dataset.version = result.currentVersion || state.meta?.version || '';
-    el.releaseNotesSubtitle.textContent = result.lastSeenVersion
+    el.releaseNotesSubtitle.textContent = !showHistory && result.lastSeenVersion
       ? `已从 v${result.lastSeenVersion} 更新到 v${result.currentVersion}`
       : `当前版本 v${result.currentVersion}`;
     el.releaseNotesContent.innerHTML = result.notes.map((release) => `
@@ -749,7 +752,7 @@ async function showPendingReleaseNotes() {
         </ul>
       </section>
     `).join('');
-    el.releaseNotesDialog.showModal();
+    if (!el.releaseNotesDialog.open) el.releaseNotesDialog.showModal();
   } catch {
     // Update notes should never block normal use.
   }
@@ -768,6 +771,11 @@ async function acknowledgeReleaseNotes() {
 }
 
 function bindEvents() {
+  window.salesApi.onMenuAction?.(action => {
+    if (action === 'recent') openRecentFiles();
+    if (action === 'update') checkForUpdates();
+    if (action === 'releases') showPendingReleaseNotes(true);
+  });
   document.querySelectorAll('.theme-toggle').forEach(input => input.addEventListener('change', toggleTheme));
   el.typeFilter.addEventListener('click', async (event) => {
     const button = event.target.closest('button[data-type]');
