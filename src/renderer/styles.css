@@ -155,13 +155,21 @@ body.english-mode .brand-hero {
   min-height: 118px;
 }
 
-.brand-hero .app-version {
+.hero-maintenance {
   position: absolute;
-  top: 10px;
+  top: 8px;
   left: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-hero .app-version {
+  min-height: 24px;
   border: 0;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.78);
   font-weight: 500;
   background: rgba(0, 0, 0, 0.15);
   padding: 2px 6px;
@@ -178,10 +186,6 @@ body.english-mode .brand-hero {
 }
 
 .brand-hero .data-refresh-btn {
-  position: absolute;
-  top: 8px;
-  left: 58px;
-  z-index: 2;
   min-height: 24px;
   padding: 3px 8px;
   border: 1px solid rgba(255, 255, 255, 0.34);
@@ -463,13 +467,13 @@ body.english-mode .hero-actions .ghost-btn {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px 430px 16px 24px;
+  padding: 32px 430px 10px 24px;
   color: #fff;
 }
 
 body.english-mode .hero-copy {
   height: 118px;
-  padding: 16px 520px 16px 24px;
+  padding: 32px 520px 10px 24px;
   gap: 14px;
 }
 
